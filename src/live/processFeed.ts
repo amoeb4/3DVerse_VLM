@@ -355,7 +355,13 @@ let cnState: CnState = "running";
 let stateBeforeHold: CnState = "running";
 let heldAt: number | null = null;
 let layer = 1;
-const layers = 120;
+/**
+ * The part's layers: one per bead of the tube (`waamPart.json`: PB_1, PB_2 and PH_3's 16 + 132 +
+ * 163 beads), so the build lays all of it, and layer n is the program's bead n — where the robot
+ * is when it follows the build (`useBuildFollower`). A number, not `waamPart().layers.length`:
+ * this module is in the first bundle, the part's points are not.
+ */
+const layers = 311;
 let corrections: Corrections = {
   arcLength: 0,
   dynamics: 0,
@@ -744,7 +750,7 @@ let lastTick = 0;
 let consumers = 0;
 
 /** Keeps the simulation running while the calling component is mounted. */
-function useRunningSimulation() {
+export function useRunningSimulation() {
   useEffect(() => {
     consumers += 1;
     startSimulation();
@@ -854,6 +860,59 @@ export function simulateOnSiteStart() {
     },
   );
   version += 1;
+}
+
+/** The simulation resumed from the app (its Robot motion panel): a simulation's control, not NC Start. */
+export function resumeSimulation() {
+  if (source !== "sim" || cnState !== "hold") {
+    return;
+  }
+  cnState = stateBeforeHold;
+  heldAt = null;
+  logEvent("ok", "process", "Simulation resumed", { simulated: true });
+  version += 1;
+}
+
+//------------------------------------------------------------------------------
+/** Where the simulated build is: the layer, laying it or in the dwell after it, and how far. */
+export type BuildPosition = {
+  /** 1-based: the part's layer n, the programs' bead n. */
+  layer: number;
+  phase: "arc" | "dwell";
+  /** 0–1 of the layer's arc (by length, as the part draws it) or of the dwell. */
+  fraction: number;
+  /** On hold: the position is where the stop caught it. */
+  held: boolean;
+  source: DataSource;
+};
+
+/**
+ * The simulated build's position, now. Carried on from the last step to this instant, so what
+ * follows it (the robot, `useBuildFollower`) moves smoothly between the steps, `SAMPLE_MS` apart.
+ */
+export function getBuildPosition(): BuildPosition {
+  const held = cnState === "hold";
+  const phase = held ? stateBeforeHold : cnState;
+  const sinceStep =
+    held || !timer
+      ? 0
+      : Math.min(performance.now() - lastTick, SAMPLE_MS * 2) / 1000;
+  const elapsed = layerElapsed + sinceStep;
+  return phase === "running"
+    ? {
+        layer,
+        phase: "arc",
+        fraction: clamp(elapsed / (LAYER_ARC_S / speedOf()), 0, 1),
+        held,
+        source,
+      }
+    : {
+        layer,
+        phase: "dwell",
+        fraction: clamp(elapsed / DWELL_S, 0, 1),
+        held,
+        source,
+      };
 }
 
 //------------------------------------------------------------------------------

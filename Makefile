@@ -67,6 +67,11 @@ sim:
 #   make python-feed            flux simulé seul (si le site tourne déjà)
 #   make python SWEEP=part_2    n'anime qu'une articulation
 #
+# Dans l'application, le panneau « Robot motion » (Monitor, Part) choisit ce qui bouge le robot :
+#   Web sim  le bras suit la construction simulée par cinématique inverse, sans rien lancer ici ;
+#   Feed     ce flux : Play / Stop pour `make python`, observation seule pour le robot réel
+#            (`make python-robot`, `make opcua`).
+#
 # Ctrl-C arrête tout. Ne pas lancer src/server.js en même temps (même port 8767).
 # -----------------------------------------------------------------------------
 PYTHON ?= python3

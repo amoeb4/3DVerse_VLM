@@ -6,6 +6,7 @@ import { ModeSheet, type ModeSheetTab } from "../components/common";
 import { CnSection } from "../components/monitor/CnSection";
 import { ProcessPanel } from "../components/monitor/ProcessPanel";
 import { RemoteActions } from "../components/monitor/RemoteActions";
+import { RobotMotionPanel } from "../components/monitor/RobotMotionPanel";
 import { SensorTiles } from "../components/monitor/SensorTiles";
 import {
   JointTelemetryRecorder,
@@ -119,7 +120,10 @@ function MonitorSheet({ onOpenAssistance }: { onOpenAssistance: () => void }) {
         )}
         {tab === "sensors" && <SensorTiles />}
         {tab === "actions" && (
-          <RemoteActions onOpenAssistance={onOpenAssistance} />
+          <>
+            <RobotMotionPanel />
+            <RemoteActions onOpenAssistance={onOpenAssistance} />
+          </>
         )}
       </ModeSheet>
     </>

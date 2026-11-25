@@ -21,6 +21,14 @@ Lancement (voir aussi `make python` / `make python-robot`) :
     python ws_bridge.py --source robot      # robot réel (TCP 0.0.0.0:50051)
     python ws_bridge.py --sweep part_2      # n'anime qu'une articulation (debug)
 
+Pilotage depuis l'application (panneau « Robot motion » du Monitor) :
+    à la connexion, le pont envoie   {"type": "hello", "source": "simulated" | "robot",
+                                      "controls": ["play", "stop"] | [], "playing": bool}
+    le navigateur peut envoyer       {"type": "command", "command": "play" | "stop"}
+    et le pont répond à tous         {"type": "status", "playing": bool}
+    Stop fige le mouvement simulé (son horloge s'arrête), Play le reprend là où il était.
+    Avec --source robot, le robot réel est seulement observé : aucune commande n'est acceptée.
+
 Note : ne pas lancer en même temps src/server.js, qui écoute aussi sur 8767.
 """
 from __future__ import annotations
@@ -153,6 +161,9 @@ def joint_values(args, t: float) -> dict[str, float]:
 
 
 # --- Serveur WebSocket --------------------------------------------------------
+ARGS = None  # les options de la ligne de commande, lues par le handler
+# Le mouvement simulé avance-t-il ? Play / Stop depuis le navigateur (simulé seulement).
+STATE = {"playing": True}
 CLIENTS: set = set()
 _last_sent: dict[str, float] = {}
 _last_messages: dict[str, str] = {}
@@ -162,15 +173,49 @@ def message_for(name: str, value: float) -> str:
     return json.dumps({"name": name, "location": ORIENTATION_MAP[name](value)})
 
 
+def controls() -> list[str]:
+    """Ce que le navigateur peut commander : rien quand c'est le robot réel."""
+    return ["play", "stop"] if ARGS.source == "simulated" else []
+
+
+def hello_message() -> str:
+    return json.dumps({
+        "type": "hello",
+        "source": ARGS.source,
+        "controls": controls(),
+        "playing": STATE["playing"],
+    })
+
+
+async def on_browser_message(text: str) -> None:
+    """Play / Stop du navigateur ; le reste (« select part_N ») est ignoré."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return
+    if not isinstance(data, dict) or data.get("type") != "command":
+        return
+    command = data.get("command")
+    if command not in controls():
+        print(f"⚠️ Commande refusée : {command!r} (source {ARGS.source})")
+        return
+    playing = command == "play"
+    if STATE["playing"] != playing:
+        STATE["playing"] = playing
+        print("▶️ Play (depuis l'application)" if playing else "⏹️ Stop (depuis l'application)")
+    await _send_all(json.dumps({"type": "status", "playing": playing}))
+
+
 async def handler(ws, *_args) -> None:
     CLIENTS.add(ws)
     print(f"✅ Navigateur connecté ({len(CLIENTS)} au total)")
     try:
+        await ws.send(hello_message())
         # Pose courante tout de suite, même si le robot est à l'arrêt.
         for text in list(_last_messages.values()):
             await ws.send(text)
-        async for _message in ws:
-            pass  # le navigateur envoie "select part_N" : ignoré ici
+        async for message in ws:
+            await on_browser_message(message)
     except Exception:
         pass
     finally:
@@ -192,8 +237,14 @@ async def stream(args) -> None:
     next_tick = start
     last_log = start
     sent = 0
+    # L'horloge du mouvement simulé : elle n'avance que pendant Play.
+    t = 0.0
+    last = start
     while True:
-        t = time.monotonic() - start
+        now = time.monotonic()
+        if STATE["playing"]:
+            t += now - last
+        last = now
         for name, value in joint_values(args, t).items():
             if abs(_last_sent.get(name, math.inf) - value) < EPSILON_DEG:
                 continue
@@ -212,7 +263,8 @@ async def stream(args) -> None:
                     extra = f" | trames robot : {_latest['packets']}" + (
                         f" (dernière il y a {age:.1f}s)" if age is not None else " (aucune)"
                     )
-            print(f"📤 {sent} messages envoyés | {len(CLIENTS)} navigateur(s){extra}")
+            state = "" if STATE["playing"] else " | ⏹️ arrêté"
+            print(f"📤 {sent} messages envoyés | {len(CLIENTS)} navigateur(s){extra}{state}")
             last_log = now
 
         # cadence stable, sans dérive cumulée
@@ -221,6 +273,9 @@ async def stream(args) -> None:
 
 
 async def main(args) -> None:
+    global ARGS
+    ARGS = args
+    STATE["playing"] = not args.paused
     if args.source == "robot":
         threading.Thread(
             target=robot_tcp_listener, args=(args.robot_host, args.robot_port), daemon=True
@@ -240,6 +295,11 @@ def parse_args():
     p.add_argument("--amplitude", type=float, default=0.3, help="simulé : échelle d'amplitude")
     p.add_argument("--speed", type=float, default=0.4, help="simulé : échelle de vitesse")
     p.add_argument("--sweep", choices=JOINT_NAMES, help="simulé : n'animer que cette articulation")
+    p.add_argument(
+        "--paused",
+        action="store_true",
+        help="simulé : démarrer arrêté, en attendant Play depuis l'application",
+    )
     p.add_argument("--robot-host", default="0.0.0.0", help="robot : adresse d'écoute TCP")
     p.add_argument("--robot-port", type=int, default=50051, help="robot : port d'écoute TCP")
     p.add_argument(

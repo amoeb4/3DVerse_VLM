@@ -28,6 +28,8 @@ import {
 } from "../modes/useModeCamera";
 import { useViewMode } from "../modes/useViewMode";
 import { PreviewChrome } from "../modes/PreviewChrome";
+import { useRobotSourceChoice } from "../live/robotSource";
+import { useBuildFollower } from "../preview/useBuildFollower";
 import { usePreview } from "../preview/usePreview";
 import { TertiaryToolbar } from "../components/common";
 import { ResetPositionButton } from "../components/ResetPositionButton";
@@ -122,6 +124,13 @@ export function ViewerLayout({
   // Preview: the program played back, its part, and the robot moving along it. Only while in
   // Preview does it load a program or take the arm.
   const preview = usePreview({ active: isPreviewMode, kinematics });
+  // The web simulation: the arm following the simulated build, when it is what moves the robot
+  // (`robotSource.ts`). Not in Preview, which has the arm, nor in Training, where it is moved by hand.
+  const robotSource = useRobotSourceChoice();
+  useBuildFollower({
+    enabled: robotSource === "web" && !isPreviewMode && !isTrainingMode,
+    kinematics,
+  });
 
   // --- Callbacks ------------------------------------------------------------------------------
   // Monitor: a click on the part opens it in Part mode.

@@ -12,6 +12,7 @@ import { rotateHierarchy, PartEntitiesContext } from "./partEntitiesContext";
 import { useSpeed } from "./components/TrainingPanel";
 import { LIVE_FEED_URL } from "./config";
 import { liveLink, messageTimestamp } from "./live/liveLink";
+import { robotFeed } from "./live/robotSource";
 import { isArmHeld } from "./preview/armHold";
 
 /** Reconnection attempts before giving up; the LIVE badge can then retry by hand. */
@@ -55,6 +56,10 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
     socket.onopen = () => {
       reconnectAttempts.current = 0;
       liveLink.opened();
+      // Play and stop, for a feed that takes them (`make python`); its hello says.
+      robotFeed.opened((text) => {
+        if (socket.readyState === WebSocket.OPEN) socket.send(text);
+      });
       if (selectedEntityRef.current) {
         socket.send(`select ${selectedEntityRef.current}`);
       }
@@ -66,6 +71,15 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
 
       try {
         const parsed = JSON.parse(msg);
+        // What the feed is and whether it plays (`robotSource.ts`): not robot data.
+        if (parsed?.type === "hello") {
+          robotFeed.hello(parsed);
+          return;
+        }
+        if (parsed?.type === "status") {
+          robotFeed.status(parsed);
+          return;
+        }
         if (
           typeof parsed !== "object" ||
           typeof parsed.name !== "string" ||
@@ -77,7 +91,8 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
         }
         liveLink.message(messageTimestamp(parsed));
 
-        // Not while Preview plays a program back on the arm.
+        // Not while this viewer moves the arm itself: Preview playing a program back, or the web
+        // simulation following the build (`useBuildFollower`).
         if (!instance || entitiesMap.size === 0 || isArmHeld()) {
           return;
         }
@@ -99,6 +114,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
     };
     socket.onclose = () => {
       console.log("❌ WebSocket closed");
+      robotFeed.closed();
 
       const timeout = Math.min(10000, 1000 * 2 ** reconnectAttempts.current);
       reconnectAttempts.current += 1;
@@ -159,6 +175,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
         // Closed on purpose: no reconnection, and not reported as a lost link.
         socket.onclose = null;
         socket.close();
+        robotFeed.closed();
       }
     };
   }, [instance, entitiesMap]);

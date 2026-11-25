@@ -61,6 +61,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 wss.on("connection", (ws) => {
   console.log(`✅ Client connected (${wss.clients.size} total)`);
+  // To the app: a relay (OPC UA, gRPC), watched only — it takes no play/stop command
+  // (src/live/robotSource.ts). The proxies connecting here ignore it.
+  ws.send(JSON.stringify({ type: "hello", source: "relay", controls: [] }));
 
   ws.on("message", async (message) => {
     const text = message.toString();

@@ -318,6 +318,36 @@ export function beadProgress(
   };
 }
 
+/**
+ * The point `progress` (0–1) of the way along bead `index`, by length as the part draws it: the
+ * move under way there, and how far along it. `beadProgress` the other way round.
+ */
+export function beadPointAt(
+  program: MpfProgram,
+  index: number,
+  progress: number,
+): { index: number; fraction: number } {
+  const { start, end } = program.beads[index];
+  const lengths = beadLengths(program, index);
+  const total = lengths[lengths.length - 1];
+  if (progress <= 0 || total <= 0) return { index: start, fraction: 0 };
+  if (progress >= 1) return { index: end, fraction: 0 };
+  const done = progress * total;
+  // The last point reached by `done`.
+  let low = 0;
+  let high = lengths.length - 1;
+  while (high - low > 1) {
+    const mid = (low + high) >> 1;
+    if (lengths[mid] <= done) low = mid;
+    else high = mid;
+  }
+  const span = lengths[high] - lengths[low];
+  return {
+    index: start + low,
+    fraction: span > 0 ? (done - lengths[low]) / span : 0,
+  };
+}
+
 const lengthCache = new WeakMap<MpfProgram, Map<number, Float64Array>>();
 
 /** A bead's cumulated length at each of its points, mm. */
