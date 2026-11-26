@@ -1,4 +1,11 @@
-import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useEntity } from "@3dverse/livelink-react";
 import * as THREE from "three";
 
@@ -9,10 +16,11 @@ import { pointAt, type MpfProgram } from "./mpf";
 import { Playback } from "./playback";
 import { previewGeometry, PreviewRecord } from "./previewPart";
 import {
-  BUNDLED_PROGRAMS,
+  BUNDLED_PIECES,
   loadProgram,
+  pieceFromFiles,
   programLabel,
-  type ProgramSource,
+  type Piece,
 } from "./programs";
 import {
   RobotPreview,
@@ -29,9 +37,11 @@ export type ProgramState =
   | { status: "error"; name: string; message: string }
   | {
       status: "ready";
-      /** The program played, and before it those shown laid already. */
+      /** The program played, and before it those of its piece shown laid already. */
       programs: MpfProgram[];
       program: MpfProgram;
+      /** Which program of which piece (`keyOf`). */
+      key: string;
     };
 
 export type RobotState =
@@ -43,10 +53,18 @@ export type RobotState =
   | { status: "ready"; solution: ProgramSolution; program: MpfProgram }
   | { status: "error"; message: string };
 
+/** A program of a piece: its `index`-th. */
+const keyOf = (piece: Piece, index: number) => `${piece.id}#${index}`;
+
 /**
- * Preview mode's state: the program picked, loaded, its part, the clock playing it back, and the
- * robot moving with it by inverse kinematics. Loads and drives the arm only while `active`; once
- * not, the arm goes back where it stood and the live feed has it again.
+ * Simulation Training's state: the piece picked (one that ships with the app, the first by
+ * default, or one of the user's own), the program of it under way, loaded, its part, the clock
+ * playing it back, and the robot moving with it by inverse kinematics.
+ *
+ * A piece plays as soon as it is picked, and when the mode opens: its programs one after the other,
+ * those before the one under way shown laid already, then from its first again. Loads and drives
+ * the arm only while `active`; once not, the arm goes back where it stood and the live feed, or
+ * the web simulation, has it again.
  */
 export function usePreview({
   active,
@@ -56,47 +74,87 @@ export function usePreview({
   kinematics?: RobotKinematics;
 }) {
   const playback = useMemo(() => new Playback(), []);
-  // Out of Preview, the program stops where it was.
+  // Out of the mode, the program stops where it was.
   useEffect(() => {
     if (!active) playback.pause();
   }, [active, playback]);
   useEffect(() => () => playback.pause(), [playback]);
 
-  const [source, setSource] = useState<ProgramSource | null>(
-    BUNDLED_PROGRAMS[0] ?? null,
-  );
-  // The bundled programs before the one played, laid already: they build one part.
-  const [withEarlier, setWithEarlier] = useState(true);
+  // --- The piece ----------------------------------------------------------------------------
+  const [uploads, setUploads] = useState<Piece[]>([]);
+  const pieces = useMemo(() => [...BUNDLED_PIECES, ...uploads], [uploads]);
+  const [piece, setPiece] = useState<Piece | null>(BUNDLED_PIECES[0] ?? null);
+  const [programIndex, setProgramIndex] = useState(0);
   const [program, setProgram] = useState<ProgramState>({ status: "idle" });
+  // The program to start as soon as it can — loaded, its robot solved (or none to solve) — by key:
+  // not the one still current while the next loads.
+  const [startPending, setStartPending] = useState<string | null>(null);
+
+  // Opening the mode plays the piece, from where it was.
+  useEffect(() => {
+    if (active && piece) setStartPending(keyOf(piece, programIndex));
+    // Only as the mode opens: a change of program says so itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
+
+  /** Plays `next` from its first program. */
+  const selectPiece = useCallback(
+    (next: Piece) => {
+      playback.pause();
+      setPiece(next);
+      setProgramIndex(0);
+      setStartPending(keyOf(next, 0));
+    },
+    [playback],
+  );
+
+  /** Plays the piece from its `index`-th program, those before it laid. */
+  const selectProgram = useCallback(
+    (index: number) => {
+      if (!piece) return;
+      playback.pause();
+      setProgramIndex(index);
+      setStartPending(keyOf(piece, index));
+    },
+    [piece, playback],
+  );
+
+  /** The user's own `.mpf` files, as a piece of theirs for the session: picked, and played. */
+  const openFiles = useCallback(
+    (files: readonly File[]) => {
+      if (files.length === 0) return;
+      const added = pieceFromFiles(files);
+      setUploads((previous) => [...previous, added]);
+      selectPiece(added);
+    },
+    [selectPiece],
+  );
 
   // --- The program --------------------------------------------------------------------------
   useEffect(() => {
-    if (!active || !source) return;
+    if (!active || !piece) return;
+    const sources = piece.programs.slice(0, programIndex + 1);
+    const source = sources[sources.length - 1];
+    if (!source) return;
+    const key = keyOf(piece, programIndex);
     let cancelled = false;
-    const earlier =
-      source.kind === "bundled" && withEarlier
-        ? BUNDLED_PROGRAMS.slice(
-            0,
-            BUNDLED_PROGRAMS.findIndex((p) => p.name === source.name),
-          )
-        : [];
+    // The one before stays until this one is read: no gap in the part between two programs.
     setProgram((previous) =>
-      previous.status === "ready" && previous.program.name === source.name
+      previous.status === "ready"
         ? previous
-        : { status: "loading", name: source.name },
+        : { status: "loading", name: programLabel(source.name) },
     );
-    Promise.all([...earlier, source].map(loadProgram))
+    Promise.all(sources.map(loadProgram))
       .then((programs) => {
         if (cancelled) return;
         setProgram((previous) =>
-          previous.status === "ready" &&
-          previous.programs.length === programs.length &&
-          previous.programs.every((p, i) => p === programs[i])
+          previous.status === "ready" && previous.key === key
             ? previous
             : {
                 status: "ready",
                 programs,
                 program: programs[programs.length - 1],
+                key,
               },
         );
       })
@@ -104,14 +162,14 @@ export function usePreview({
         if (cancelled) return;
         setProgram({
           status: "error",
-          name: source.name,
+          name: programLabel(source.name),
           message: error instanceof Error ? error.message : String(error),
         });
       });
     return () => {
       cancelled = true;
     };
-  }, [active, source, withEarlier]);
+  }, [active, piece, programIndex]);
 
   const ready = program.status === "ready" ? program : null;
   const current = ready?.program ?? null;
@@ -151,6 +209,12 @@ export function usePreview({
   const [driver, setDriver] = useState<RobotPreview | null>(null);
   // When someone else last moved the arm while it played (`RobotPreview.watchExternal`).
   const [contestedAt, setContestedAt] = useState<number | null>(null);
+  // Each program's axes once solved: a piece's programs come round again, and are not solved
+  // again. The axes are the scene's (`Machine.kinematics`), whichever pose the arm is measured in.
+  const solved = useRef(new WeakMap<MpfProgram, ProgramSolution>());
+  useEffect(() => {
+    solved.current = new WeakMap();
+  }, [kinematics]);
 
   useEffect(() => {
     if (!kinematics) {
@@ -174,19 +238,25 @@ export function usePreview({
       return;
     }
     const abort = new AbortController();
-    setRobot({ status: "solving", progress: 0 });
+    const known = solved.current.get(current);
+    if (!known) setRobot({ status: "solving", progress: 0 });
     let stopDriving: (() => void) | null = null;
 
-    created
-      .solveProgram(
-        current,
-        (progress) => {
-          if (!abort.signal.aborted) setRobot({ status: "solving", progress });
-        },
-        abort.signal,
-      )
+    (known
+      ? Promise.resolve(known)
+      : created.solveProgram(
+          current,
+          (progress) => {
+            if (!abort.signal.aborted) {
+              setRobot({ status: "solving", progress });
+            }
+          },
+          abort.signal,
+        )
+    )
       .then((solution) => {
         if (abort.signal.aborted) return;
+        solved.current.set(current, solution);
         setRobot({ status: "ready", solution, program: current });
         setDriver(created);
         let reportedAt = 0;
@@ -227,52 +297,28 @@ export function usePreview({
   }, [robot, current, playback]);
 
   // --- Autoplay -----------------------------------------------------------------------------
-  // The bundled programs one after the other, the earlier ones laid, from the last back to the
-  // first: the whole part, built again and again.
-  const [autoplay, setAutoplayState] = useState(false);
-  // The program to start as soon as it can — loaded, its robot solved (or none to solve) — by name:
-  // not the one still current while the next loads.
-  const [startPending, setStartPending] = useState<string | null>(null);
-  const setAutoplay = useCallback((on: boolean) => {
-    setAutoplayState(on);
-    if (!on) {
-      setStartPending(null);
-      return;
-    }
-    setWithEarlier(true);
-    setSource((previous) => {
-      const next =
-        previous?.kind === "bundled" ? previous : (BUNDLED_PROGRAMS[0] ?? null);
-      setStartPending(next?.name ?? null);
-      return next;
-    });
-  }, []);
-
-  // At a program's end, the next.
+  // At a program's end, the piece's next; after its last, its first again: the piece built again
+  // and again.
   useEffect(() => {
-    if (!autoplay) return;
+    if (!piece) return;
     return playback.onEnded(() => {
-      setSource((previous) => {
-        const at = BUNDLED_PROGRAMS.findIndex((p) => p.name === previous?.name);
-        const next =
-          BUNDLED_PROGRAMS[(at + 1) % BUNDLED_PROGRAMS.length] ?? previous;
-        setStartPending(next?.name ?? null);
-        return next;
-      });
+      const next = (programIndex + 1) % piece.programs.length;
+      setProgramIndex(next);
+      setStartPending(keyOf(piece, next));
     });
-  }, [autoplay, playback]);
+  }, [piece, programIndex, playback]);
 
   // Started once that program and its robot are ready.
   const isSolvedFor =
     robot.status === "ready"
       ? robot.program === current
       : robot.status !== "solving" && robot.status !== "waiting";
+  const loadedKey = ready?.key ?? null;
   useEffect(() => {
     if (
       !startPending ||
-      !autoplay ||
       !active ||
-      current?.name !== startPending ||
+      loadedKey !== startPending ||
       !isSolvedFor
     ) {
       return;
@@ -280,7 +326,7 @@ export function usePreview({
     setStartPending(null);
     if (playback.time >= playback.duration) playback.seek(0);
     playback.play();
-  }, [startPending, autoplay, active, current, isSolvedFor, playback]);
+  }, [startPending, active, loadedKey, isSolvedFor, playback]);
 
   // --- The arc -------------------------------------------------------------------------------
   /**
@@ -318,10 +364,16 @@ export function usePreview({
 
   return {
     playback,
-    source,
-    setSource,
-    withEarlier,
-    setWithEarlier,
+    /** The pieces to pick from: those that ship with the app, then the user's. */
+    pieces,
+    piece,
+    selectPiece,
+    /** The piece's program under way, from 0. */
+    programIndex,
+    selectProgram,
+    openFiles,
+    /** Whether a program is waiting to start: loading, or its robot solving. */
+    isStarting: startPending !== null,
     program,
     geometry,
     record,
@@ -332,9 +384,6 @@ export function usePreview({
     contestedAt,
     poseNow,
     hasKinematics: Boolean(kinematics),
-    /** Playing the bundled programs one after the other, in a loop. */
-    autoplay,
-    setAutoplay,
     arcPosition,
     isArcOn,
   };

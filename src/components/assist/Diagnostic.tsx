@@ -170,7 +170,7 @@ export function Diagnostic({
             />
           </div>
 
-          <ul className="mt-2 space-y-1 text-3xs">
+          <ul className="mt-2 space-y-1 text-4xs">
             {process.cn.alarms.length > 0 ? (
               process.cn.alarms.map((alarm) => (
                 <li
@@ -227,7 +227,7 @@ export function Diagnostic({
             Recently
           </h4>
           {recent.length > 0 ? (
-            <ol className="space-y-1 text-3xs">
+            <ol className="space-y-1 text-4xs">
               {recent.map((event) => (
                 <li key={event.id} className="flex items-baseline gap-2">
                   <TimeAgo

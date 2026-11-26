@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { Button, cn, Icon } from "@3dverse/ui-lib";
 import type { DefaultCameraController } from "@3dverse/livelink-react";
 
 import { AssistProvider } from "../assist/AssistProvider";
@@ -9,7 +10,7 @@ import { usePointOfInterest } from "../camera/usePointOfInterest";
 import { useViewerCameras } from "../camera/useViewerCameras";
 import { ProductionStrip } from "../components/monitor/ProductionStrip";
 import { PartCameraToolbar } from "../components/part/PartCameraToolbar";
-import { EntityProvider } from "../components/TrainingPanel";
+import { EntityProvider } from "../components/training/TrainingPanel";
 import { AutoWeld } from "../components/weld/AutoWeld";
 import { useFroniusTorchByDefault } from "../components/weld/useFroniusTorchByDefault";
 import { useMediaQuery } from "../hooks/useMediaQuery";
@@ -27,11 +28,10 @@ import {
   useModeCamera,
 } from "../modes/useModeCamera";
 import { useViewMode } from "../modes/useViewMode";
-import { PreviewChrome } from "../modes/PreviewChrome";
 import { useRobotSourceChoice } from "../live/robotSource";
 import { useBuildFollower } from "../preview/useBuildFollower";
 import { usePreview } from "../preview/usePreview";
-import { TertiaryToolbar } from "../components/common";
+import { TertiaryToolbar, ToolbarDivider } from "../components/common";
 import { ResetPositionButton } from "../components/ResetPositionButton";
 import type { RobotKinematics } from "../config";
 import { useKeyboardShortcuts } from "../shortcuts/useKeyboardShortcuts";
@@ -92,7 +92,6 @@ export function ViewerLayout({
   const isPartMode = mode === "part";
   const isAssistMode = mode === "assistance";
   const isTrainingMode = mode === "training";
-  const isPreviewMode = mode === "preview";
   // Large screens, Monitor, Part and the Diagnostic: the actions on the right.
   const hasRightColumn =
     isLargeScreen && (isMonitorMode || isPartMode || isAssistMode);
@@ -115,20 +114,20 @@ export function ViewerLayout({
   );
   // This viewer's own, the interface's and the 3D view's at once.
   const { theme, toggleTheme } = useTheme();
-  // Selecting entities (a click, the pointer over them) is Training's.
+  // Selecting entities (a click, the pointer over them) is Simulation Training's.
   const { pickedEntity, hoveredEntity, onPick, onHover, pickInterceptor } =
     useEntityPicking({ enabled: isTrainingMode });
   // The part in construction: shown in the cell in Monitor, Part and Assistance; Part also has its
   // panels, brings the camera to the part and fades the arm.
   const partView = usePartViewState();
-  // Preview: the program played back, its part, and the robot moving along it. Only while in
-  // Preview does it load a program or take the arm.
-  const preview = usePreview({ active: isPreviewMode, kinematics });
+  // Simulation Training: the piece played, its part, and the robot moving along it. Only in that
+  // mode does it load a program or take the arm.
+  const preview = usePreview({ active: isTrainingMode, kinematics });
   // The web simulation: the arm following the simulated build, when it is what moves the robot
-  // (`robotSource.ts`). Not in Preview, which has the arm, nor in Training, where it is moved by hand.
+  // (`robotSource.ts`). Not in Simulation Training, where the piece played has the arm.
   const robotSource = useRobotSourceChoice();
   useBuildFollower({
-    enabled: robotSource === "web" && !isPreviewMode && !isTrainingMode,
+    enabled: robotSource === "web" && !isTrainingMode,
     kinematics,
   });
 
@@ -179,10 +178,11 @@ export function ViewerLayout({
         pickInterceptor={pickInterceptor}
       >
         <IncidentDigestRecorder sceneId={sceneId} />
-        {/* In every mode: welding while the machine runs, and the bead it lays — but in Preview,
-            where the torch plays a program back and lays nothing. */}
-        <AutoWeld />
-        <WeldBeads enabled={!isPreviewMode} />
+        {/* Welding while the machine runs (the arc), but in Simulation Training, which simulates
+            only. The bead as scene entities there only, from the weld by hand (Start Weld):
+            elsewhere, and for the piece it plays, the part is drawn over the stream. */}
+        {!isTrainingMode && <AutoWeld />}
+        <WeldBeads enabled={isTrainingMode} />
         <EntityProvider>
           <ViewerHeader
             machineName={machineName}
@@ -193,8 +193,35 @@ export function ViewerLayout({
 
           {isTrainingMode && (
             <TrainingChrome
+              preview={preview}
+              machineName={machineName}
               hoveredEntity={hoveredEntity}
               pickedEntity={pickedEntity}
+              toolbar={
+                <TertiaryToolbar aria-label="Camera">
+                  {/* A second 3D viewpoint, not one of the cell's cameras. */}
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    aria-pressed={isPipCameraOpen}
+                    className={cn(
+                      "gap-2",
+                      isPipCameraOpen && "text-accent-300",
+                    )}
+                    title="A second 3D viewpoint"
+                    onClick={togglePipCamera}
+                  >
+                    <Icon className="fas fa-video text-3xs" />
+                    <span className="hidden sm:inline">Alt. camera</span>
+                  </Button>
+                  <ToolbarDivider />
+                  <ResetPositionButton
+                    onReset={resetCamera}
+                    isAtDefaultPosition={isAtDefaultPosition}
+                    disabled={cameraController === null}
+                  />
+                </TertiaryToolbar>
+              }
             />
           )}
           {hasRightColumn && (
@@ -218,24 +245,9 @@ export function ViewerLayout({
               onRunEnd={goToModeView}
             />
           )}
-          {isPreviewMode && (
-            <PreviewChrome
-              preview={preview}
-              machineName={machineName}
-              toolbar={
-                <TertiaryToolbar aria-label="Camera">
-                  <ResetPositionButton
-                    onReset={resetCamera}
-                    isAtDefaultPosition={isAtDefaultPosition}
-                    disabled={cameraController === null}
-                  />
-                </TertiaryToolbar>
-              }
-            />
-          )}
-          {/* The job, under the header, in every mode but Training and Preview (a program played
-              back, not the build). Below `lg`, all of it on one line, swiped sideways. */}
-          {!isTrainingMode && !isPreviewMode && (
+          {/* The job, under the header, in every mode but Simulation Training (a piece played,
+              not the build). Below `lg`, all of it on one line, swiped sideways. */}
+          {!isTrainingMode && (
             <ProductionStrip
               swipeable
               className="fixed top-16 left-4 right-4 z-40 starting:opacity-0 transition-opacity duration-500"
@@ -294,8 +306,6 @@ export function ViewerLayout({
           onToggleView={toggleView}
           theme={theme}
           onToggleTheme={toggleTheme}
-          isPipCameraOpen={isPipCameraOpen}
-          onTogglePipCamera={togglePipCamera}
           onResetCamera={resetCamera}
           isAtDefaultPosition={isAtDefaultPosition}
           isCameraReady={cameraController !== null}

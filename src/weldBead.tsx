@@ -1,11 +1,9 @@
 "use client";
-import { useContext, useEffect, useState, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { LivelinkContext, useEntity } from "@3dverse/livelink-react";
 import type { Entity } from "@3dverse/livelink";
-import { Button, cn, Panel, Slider } from "@3dverse/ui-lib";
 
-import { logEvent } from "./live/eventLog";
-import { recordWeld, setWelding, useIsWelding } from "./live/weldLog";
+import { recordWeld } from "./live/weldLog";
 import { TORCH_EUID } from "./components/weld/torch";
 import { useWritesWeld } from "./components/weld/useWritesWeld";
 
@@ -62,8 +60,14 @@ export const createEntity = async (
   return bead;
 };
 
-/** The temperature beads are laid at, 0–100: Training's slider sets it. */
+/** The temperature beads are laid at, 0–100: Simulation Training's slider sets it (`WeldingPanel`). */
 let beadTemperature = 50;
+
+export const getBeadTemperature = () => beadTemperature;
+
+export function setBeadTemperature(value: number) {
+  beadTemperature = value;
+}
 
 const MAX_CONCURRENT_CREATES = 5;
 
@@ -83,22 +87,35 @@ const distance = (a: number[], b: number[]) =>
  * scene every `MIN_MOVE_DISTANCE` the tip moves, the last `MAX_BEADS` kept. Only the viewer that
  * writes the weld lays them (`useWritesWeld`), so the session gets one bead, not one per viewer.
  *
- * In every mode, whether the weld was started by the machine (`AutoWeld`) or by Training's Start
- * Weld. Mount once, inside `Livelink`.
- *
- * Not while `enabled` is false: in Preview, the torch follows a program played back, not the
- * machine, and nothing it does is laid.
+ * Simulation Training's only (`enabled`), for its weld by hand (Start Weld, `EntityCreator`): the
+ * machine's weld (`AutoWeld`) is off there, and the piece it plays is drawn over the stream, as the
+ * part is in every other mode (`PartInCell`): beads laid along the torch's path would be a second
+ * part, in the scene. Once `enabled` goes false, the beads this viewer laid go. Mount once, inside
+ * `Livelink`.
  */
 export function WeldBeads({ enabled = true }: { enabled?: boolean }) {
   const { instance } = useContext(LivelinkContext);
   const { entity: torch } = useEntity({ euid: TORCH_EUID });
   const isLaying = useWritesWeld() && enabled;
+  // Read when a bead lands: one created as Training was left goes at once.
+  const enabledRef = useRef(enabled);
 
   const lastPosition = useRef<[number, number, number] | null>(null);
   const queue = useRef<[number, number, number][]>([]);
   const inFlight = useRef(0);
   /** The beads this viewer laid, oldest first. */
   const laid = useRef<Entity[]>([]);
+
+  // Out of Training, the beads laid there go.
+  useEffect(() => {
+    enabledRef.current = enabled;
+    if (enabled || !instance) return;
+    const beads = laid.current.splice(0);
+    if (beads.length === 0) return;
+    void instance.scene
+      .deleteEntities({ entities: beads })
+      .catch((err: unknown) => console.error("Cannot remove weld beads", err));
+  }, [enabled, instance]);
 
   // Where the tip has been, as it moves.
   useEffect(() => {
@@ -140,6 +157,14 @@ export function WeldBeads({ enabled = true }: { enabled?: boolean }) {
 
         createEntity(instance, pos, beadTemperature)
           .then((bead) => {
+            if (!enabledRef.current) {
+              void instance.scene
+                .deleteEntities({ entities: [bead] })
+                .catch((err: unknown) =>
+                  console.error("Cannot remove a weld bead", err),
+                );
+              return;
+            }
             laid.current.push(bead);
             const excess = laid.current.length - MAX_BEADS;
             if (excess > 0) {
@@ -176,98 +201,4 @@ export function WeldBeads({ enabled = true }: { enabled?: boolean }) {
   }, [isLaying]);
 
   return null;
-}
-
-//------------------------------------------------------------------------------
-/** Training's weld demo: the bead's temperature, a single bead, and Start / Stop Weld. */
-export function EntityCreator({ className }: { className?: string }) {
-  const { instance } = useContext(LivelinkContext);
-
-  const [temperature, setTemperature] = useState<number>(() => beadTemperature);
-  const [latency, setLatency] = useState(0);
-  const welding = useIsWelding();
-  const { entity: torch, isPending: isTorchPending } = useEntity({
-    euid: TORCH_EUID,
-  });
-  const isTorchMissing = !isTorchPending && !torch;
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setLatency(instance?.latency || 0);
-    }, 33);
-
-    return () => clearInterval(timer);
-  }, [instance]);
-
-  const handleCreate = async () => {
-    if (!instance || !torch) return;
-
-    const pos = torch.global_transform.position;
-
-    await createEntity(instance, pos as [number, number, number], temperature);
-  };
-
-  // By hand, until the machine next starts or ends a layer (`AutoWeld`). For the supervision panel.
-  const toggleWeld = () => {
-    setWelding(!welding);
-    logEvent(
-      "info",
-      "weld",
-      welding ? "Welding stopped" : `Welding started at ${temperature} °C`,
-    );
-  };
-
-  return (
-    <Panel
-      className={cn(
-        "backdrop-blur-xl shadow-[0_10px_30px_rgba(0,0,0,0.1)]",
-        "origin-top-left transition-[opacity,translate,scale,visibility] duration-300 ease-out motion-reduce:transition-none",
-        "starting:opacity-0 starting:-translate-x-4 starting:scale-95 starting:invisible",
-        className,
-      )}
-    >
-      <div className="flex flex-col gap-2 px-4 py-3 text-3xs">
-        <div className="flex flex-col gap-0.5">
-          <div className="flex justify-between">
-            <label>Temperature</label>
-            <p className="text-accent tabular-nums">{temperature}°C</p>
-          </div>
-          <Slider
-            min={0}
-            max={100}
-            value={temperature}
-            onValueChange={(value) => {
-              setTemperature(value);
-              beadTemperature = value;
-            }}
-            size="2xs"
-            className="[&_output]:text-white"
-          />
-        </div>
-        <div className="flex justify-between">
-          <label>Latency</label>
-          <p className="text-accent tabular-nums">{latency.toFixed(0)} ms</p>
-        </div>
-      </div>
-      <div className="flex gap-2 px-4 py-3 border-t border-tertiary">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleCreate}
-          disabled={!instance || isTorchMissing}
-        >
-          Create Entity
-        </Button>
-        <Button
-          variant="accent"
-          size="sm"
-          onClick={toggleWeld}
-          disabled={!instance || isTorchMissing}
-          className="text-white! grow"
-        >
-          {welding ? "Stop Weld" : "Start Weld"}
-        </Button>
-      </div>
-    </Panel>
-  );
 }

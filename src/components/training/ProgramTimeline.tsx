@@ -141,9 +141,9 @@ export function ProgramTimeline({
         <span className="whitespace-nowrap">
           <span className="text-secondary">Layer </span>
           <b className="text-primary tabular-nums">{layer}</b>
-          <span className="text-secondary tabular-nums">/{program.layers}</span>
+          <span className="text-secondary tabular-nums"> / {program.layers}</span>
         </span>
-        <span className="whitespace-nowrap tabular-nums">
+        <span className="whitespace-nowrap tabular-nums min-w-[16ch] text-right">
           <b className="text-primary">{formatClock(time)}</b>
           <span className="text-secondary"> / {formatClock(duration)}</span>
         </span>

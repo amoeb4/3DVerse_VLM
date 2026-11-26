@@ -1,4 +1,4 @@
-import { Button, cn, Icon } from "@3dverse/ui-lib";
+import { cn } from "@3dverse/ui-lib";
 
 import { AssistActions } from "../components/assist/AssistActions";
 import {
@@ -32,8 +32,6 @@ export function ViewerFooter({
   onToggleView,
   theme,
   onToggleTheme,
-  isPipCameraOpen,
-  onTogglePipCamera,
   onResetCamera,
   isAtDefaultPosition,
   isCameraReady,
@@ -49,9 +47,6 @@ export function ViewerFooter({
   /** This viewer's theme (`useTheme`). */
   theme: Theme;
   onToggleTheme: () => void;
-  /** Training's second 3D viewpoint (`ViewerCanvas`). */
-  isPipCameraOpen: boolean;
-  onTogglePipCamera: () => void;
   /** The camera back to the scene's default point of view (`useResetCamera`). */
   onResetCamera: () => void;
   isAtDefaultPosition: boolean;
@@ -60,9 +55,8 @@ export function ViewerFooter({
 }) {
   const isPartMode = mode === "part";
   const isAssistMode = mode === "assistance";
-  const isTrainingMode = mode === "training";
-  // Part and Preview have their own bottom stack, its toolbar over their timeline.
-  const hasOwnStack = isPartMode || mode === "preview";
+  // Part and Simulation Training have their own bottom stack, its toolbar over their timeline.
+  const hasOwnStack = isPartMode || mode === "training";
 
   return (
     // Fixed, as its corner toolbars are: docked to the viewport's bottom, and what spills out of it
@@ -103,30 +97,13 @@ export function ViewerFooter({
       {!isLargeScreen && !isXR && !isHeadset && <XRSheet />}
 
       {/* The top of the column: the camera, and what one does on the cell. Part has its own, over
-          its timeline (`PartCameraToolbar`), and so has Preview (`PreviewChrome`). */}
+          its timeline (`PartCameraToolbar`), and so has Simulation Training (`TrainingChrome`). */}
       {!hasOwnStack && (
         <TertiaryToolbar aria-label="Camera and notes">
           {/* Assistance: pin a note, follow the other side's camera. */}
           {isAssistMode && (
             <>
               <AssistActions />
-              <ToolbarDivider />
-            </>
-          )}
-          {/* Training: a second 3D viewpoint, not one of the cell's cameras. */}
-          {isTrainingMode && (
-            <>
-              <Button
-                variant="ghost"
-                size="xs"
-                aria-pressed={isPipCameraOpen}
-                className={cn("gap-2", isPipCameraOpen && "text-accent-300")}
-                title="A second 3D viewpoint"
-                onClick={onTogglePipCamera}
-              >
-                <Icon className="fas fa-video text-3xs" />
-                <span className="hidden sm:inline">Alt. camera</span>
-              </Button>
               <ToolbarDivider />
             </>
           )}

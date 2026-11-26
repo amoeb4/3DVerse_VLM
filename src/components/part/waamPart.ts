@@ -44,5 +44,7 @@ export function waamPart(): PartGeometry {
       (min[2] + max[2]) / 2,
     ] as Point3,
     size: Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]),
+    // y = Z − 20 (above): on the programs' frame, where the robot's kinematics aim, it goes back up.
+    baseZ: 20,
   };
 }

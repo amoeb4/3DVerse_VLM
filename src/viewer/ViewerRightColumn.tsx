@@ -2,7 +2,6 @@ import { cn } from "@3dverse/ui-lib";
 
 import { PeopleSection } from "../components/assist/PeopleSection";
 import { RemoteActions } from "../components/monitor/RemoteActions";
-import { RobotMotionPanel } from "../components/monitor/RobotMotionPanel";
 import type { ViewMode } from "../modes/modes";
 
 /**
@@ -34,8 +33,6 @@ export function ViewerRightColumn({
         "starting:opacity-0 starting:translate-x-4 transition-all duration-500",
       )}
     >
-      {/* What moves the robot, and Play / Stop: Monitor and Part. */}
-      {!isAssistMode && <RobotMotionPanel className="shrink-0" />}
       <RemoteActions
         onOpenAssistance={onOpenAssistance}
         inAssistance={isAssistMode}

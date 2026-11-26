@@ -1,12 +1,12 @@
 import { Entity } from "@3dverse/livelink";
 import { useEntity } from "@3dverse/livelink-react";
 import { Button, cn, Icon } from "@3dverse/ui-lib";
-import { ButtonGroup, IconSlashed } from "./common";
+import { ButtonGroup, IconSlashed } from "../common";
 import {
   FRONIUS_TORCH_EUID,
   HEAD_LIGHT_EUID,
   MILLING_SPINDLE_EUID,
-} from "./weld/torch";
+} from "../weld/torch";
 
 function toggleEntity(entity?: Entity | null, entity2?: Entity | null) {
   if (entity && entity == entity2) {

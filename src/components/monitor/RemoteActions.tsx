@@ -102,70 +102,47 @@ export function RemoteActions({
         <PanelTitle>Remote actions</PanelTitle>
       </SectionHeader>
 
-      <div className="flex flex-wrap gap-x-2 gap-y-3">
-        {/* The E-Stop, first and full width: the one action that must never be hunted for. */}
-        {isHeld ? (
-          <Button
-            variant="outline"
-            className="w-full font-bold tracking-wider uppercase text-negative border-negative/60"
-            disabled
-            title="On hold: resume with NC Start at the machine"
-          >
-            <Icon className="fas fa-circle-pause text-xs" />
-            Stopped · on hold
-          </Button>
-        ) : (
-          <Button
-            variant="destructive"
-            className={cn(
-              "w-full font-bold tracking-wider uppercase bg-negative/90! text-white!",
-              "outline outline-offset-2 outline-negative/40 shadow-none",
-              "hover:shadow-[0_0_10px_var(--color-negative)] transition-shadow",
-            )}
-            title="E-Stop: request a stop of the cell (NC Stop) · logged only"
-            onClick={() => setIsStopOpen(true)}
-          >
-            <Icon className="fas fa-hand text-xs" />
-            E-Stop
-          </Button>
-        )}
-
-        {inAssistance ? (
-          <Button
-            variant="outline"
-            className="grow text-accent-300"
-            disabled
-            title="You are in the Diagnostic"
-          >
-            <Icon className="fas fa-stethoscope text-2xs" />
-            Diagnostic
-          </Button>
-        ) : incident ? (
-          <Button
-            variant="outline"
-            className="grow text-warning"
-            title={`${authorLabel(incident.by)} asked for help: ${INCIDENT_KINDS[incident.kind].label}. Open its recovery.`}
-            onClick={onOpenAssistance}
-          >
-            <DotPing isActive className="text-warning" />
-            Diagnostic
-          </Button>
-        ) : (
-          <Button
-            variant="outline"
-            className="grow text-white bg-accent border-accent"
-            title="Diagnostic: look at the cell, run the checks, or ask an expert"
-            onClick={onOpenAssistance}
-          >
-            <Icon className="fas fa-stethoscope text-2xs" />
-            Diagnostic
-          </Button>
-        )}
-        <AdjustProcess
-          corrections={process.corrections}
-          actor={actor}
-          disabled={isHeld}
-        />
+      <div className="flex items-center gap-4">
+        <div className="flex flex-col gap-2 grow min-w-0">
+          {inAssistance ? (
+            <Button
+              variant="outline"
+              className="w-full text-accent-300"
+              disabled
+              title="You are in the Diagnostic"
+            >
+              <Icon className="fas fa-stethoscope text-3xs!" />
+              Diagnostic
+            </Button>
+          ) : incident ? (
+            <Button
+              variant="outline"
+              className="w-full text-warning"
+              title={`${authorLabel(incident.by)} asked for help: ${INCIDENT_KINDS[incident.kind].label}. Open its recovery.`}
+              onClick={onOpenAssistance}
+            >
+              <DotPing isActive className="text-warning" />
+              Diagnostic
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              className="w-full text-white bg-accent border-accent"
+              title="Diagnostic: look at the cell, run the checks, or ask an expert"
+              onClick={onOpenAssistance}
+            >
+              <Icon className="fas fa-stethoscope text-3xs!" />
+              Diagnostic
+            </Button>
+          )}
+          <AdjustProcess
+            corrections={process.corrections}
+            actor={actor}
+            disabled={isHeld}
+            className="w-full"
+          />
+        </div>
+        <EStopButton isHeld={isHeld} onPress={() => setIsStopOpen(true)} className="mb-2 mx-3" />
       </div>
 
       {isHeld ? (
@@ -186,10 +163,7 @@ export function RemoteActions({
           )}
         </p>
       ) : (
-        <p className="text-4xs text-tertiary">
-          Nothing is sent to the machine yet: adjusting and stopping go to the
-          event log{isSim && ", and act on the simulated process"}.
-        </p>
+        <></>
       )}
 
       {children && (
@@ -199,7 +173,7 @@ export function RemoteActions({
       )}
 
       <Dialog open={isStopOpen} onOpenChange={setIsStopOpen}>
-        <DialogContent className="max-w-lg text-balance">
+        <DialogContent className="max-w-lg bg-ground/60 backdrop-blur-xl text-balance">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold">
               E-Stop: stop the cell?
@@ -231,13 +205,72 @@ export function RemoteActions({
               className="font-bold uppercase"
               onClick={confirmStop}
             >
-              <Icon className="fas fa-hand text-2xs" />
-              E-Stop
+              <Icon className="fas fa-hand text-lg" />
+              <span className="text-3xs">E-Stop</span>
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </Panel>
+  );
+}
+
+//------------------------------------------------------------------------------
+/** A regular octagon, as a stop sign. */
+const OCTAGON =
+  "polygon(29.3% 0, 70.7% 0, 100% 29.3%, 100% 70.7%, 70.7% 100%, 29.3% 100%, 0 70.7%, 0 29.3%)";
+
+/**
+ * The E-Stop: a red octagon in a light ring, glowing on hover. On hold, an outlined octagon that
+ * says so, and does nothing: resuming is NC Start at the machine.
+ */
+function EStopButton({
+  isHeld,
+  onPress,
+  className,
+}: {
+  isHeld: boolean;
+  onPress: () => void;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "shrink-0 size-20 p-px transition-[filter,scale]",
+        className,
+        isHeld
+          ? "bg-negative/60"
+          : "bg-white/80 hover:drop-shadow-[0_0_10px_var(--color-negative)] hover:scale-105",
+      )}
+      style={{ clipPath: OCTAGON }}
+    >
+      <button
+        type="button"
+        disabled={isHeld}
+        onClick={onPress}
+        title={
+          isHeld
+            ? "On hold: resume with NC Start at the machine"
+            : "E-Stop: request a stop of the cell (NC Stop) · logged only"
+        }
+        className={cn(
+          "size-full flex flex-col items-center justify-center gap-1.5 text-5xs font-bold uppercase tracking-wider",
+          isHeld
+            ? "bg-ground text-negative cursor-not-allowed"
+            : "bg-negative-600 text-white cursor-pointer active:brightness-90",
+        )}
+        style={{ clipPath: OCTAGON }}
+      >
+        <Icon
+        
+          className={cn(
+            "text-2xl fas drop-shadow-[0_10px_10px_var(--color-negative-800)]",
+            isHeld ? "fa-circle-pause" : "fa-hand",
+          )}
+        />
+        {isHeld ? "On hold" : "E-Stop"}
+      </button>
+    </span>
   );
 }
 
@@ -290,7 +323,7 @@ function AdjustProcess({
         render={
           <Button
             variant="outline"
-            size="xs"
+            size="sm"
             active={isOpen}
             disabled={disabled}
             className={cn("px-4", className)}

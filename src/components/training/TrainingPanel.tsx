@@ -7,9 +7,9 @@ import {
   type ChangeEvent,
 } from "react";
 import TorchExample from "./TorchExample";
-import { PartEntitiesContext } from "../partEntitiesContext";
+import { PartEntitiesContext } from "../../partEntitiesContext";
 import { LivelinkContext, useEntity } from "@3dverse/livelink-react";
-import { setOrientation } from "../movements";
+import { setOrientation } from "../../movements";
 import {
   Button,
   cn,
@@ -20,7 +20,7 @@ import {
   MenuTrigger,
   PanelHeader,
 } from "@3dverse/ui-lib";
-import { Panel, PanelTitle } from "./common";
+import { Panel, PanelTitle } from "../common";
 
 type SpeedContextType = {
   delayMs: number;

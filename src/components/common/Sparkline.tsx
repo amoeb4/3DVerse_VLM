@@ -28,7 +28,7 @@ export function Sparkline({
     return (
       <div
         className={cn(
-          "grid rounded border border-dashed border-tertiary [align-items:center] px-1 text-4xs text-tertiary/50!",
+          "grid rounded border border-dashed border-tertiary [align-items:center] px-4 text-4xs text-tertiary/50!",
           className,
         )}
       >

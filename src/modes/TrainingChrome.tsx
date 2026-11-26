@@ -3,66 +3,89 @@ import type { Entity } from "@3dverse/livelink";
 import { cn } from "@3dverse/ui-lib";
 
 import { ModeSheet, type ModeSheetTab } from "../components/common";
-import { EntityStatusPanel } from "../components/EntityPicking";
-import TrainingPanel from "../components/TrainingPanel";
+import { HandTools } from "../components/training/HandTools";
+import {
+  PiecePanel,
+  RobotPanel,
+  TimelinePanel,
+} from "../components/training/SimulationPanels";
+import { usePlayPauseShortcut } from "../components/training/usePlayPauseShortcut";
 import { useMediaQuery } from "../hooks/useMediaQuery";
-import { EntityCreator } from "../weldBead";
+import type { PreviewState } from "../preview/usePreview";
 
-type SheetTab = "controls" | "welding";
+type SheetTab = "piece";
 
 const TABS: ModeSheetTab<SheetTab>[] = [
-  { id: "controls", label: "Controls", icon: "fa-sliders" },
-  { id: "welding", label: "Welding", icon: "fa-fire" },
+  { id: "piece", label: "Piece", icon: "fa-cube" },
 ];
 
 /**
- * Training mode: every tool the viewer has had, mocks included. The controls, the welding by hand
- * and the entity under the pointer, in a column on the left.
+ * Simulation Training (the `training` mode): nothing in it is the machine. Its parts are in
+ * `components/training`.
+ * - A piece played on the cell (`usePreview`): on the left, the piece (the first one at first, one
+ *   that ships with the app or the user's own) and the robot following it by inverse kinematics;
+ *   at the bottom, the camera's toolbar over the program's timeline. It plays as soon as it is
+ *   picked.
+ * - The tools by hand, behind a small button at the top right (`HandTools`).
  *
- * Below `lg`, the controls and the welding share a sheet (`ModeSheet`), a tab each; the entity
- * under the pointer stays at the top, in sight while one taps on the cell.
+ * Below `lg`, the piece and the robot are in a sheet (`ModeSheet`), its button beside the toolbar.
  */
 export function TrainingChrome({
+  preview,
+  machineName,
   hoveredEntity,
   pickedEntity,
+  toolbar,
 }: {
+  preview: PreviewState;
+  machineName: string;
   hoveredEntity: Entity | null;
   pickedEntity: Entity | null;
+  /** The camera's toolbar, over the timeline. */
+  toolbar?: React.ReactNode;
 }) {
   const isLargeScreen = useMediaQuery("(min-width: 1024px)");
-  const [tab, setTab] = useState<SheetTab>("controls");
-
-  const status = (
-    <EntityStatusPanel
-      hoveredEntity={hoveredEntity}
-      pickedEntity={pickedEntity}
-    />
-  );
-
-  if (isLargeScreen) {
-    return (
-      <div className="fixed top-17 left-4 z-50 flex flex-col gap-1 w-full max-w-md">
-        <TrainingPanel />
-        <EntityCreator />
-        {status}
-      </div>
-    );
-  }
+  const [tab, setTab] = useState<SheetTab>("piece");
+  usePlayPauseShortcut(preview);
 
   return (
     <>
-      <div className="fixed top-15 left-4 z-40">{status}</div>
-      <ModeSheet
-        label="Training"
-        icon="fa-graduation-cap"
-        tabs={TABS}
-        tab={tab}
-        onTabChange={setTab}
-      >
-        {/* Both stay mounted: the sliders keep their values from one tab to the other. */}
-        <TrainingPanel className={cn(tab !== "controls" && "hidden")} />
-        <EntityCreator className={cn(tab !== "welding" && "hidden")} />
-      </ModeSheet>
+      {/* The piece and the robot following it. */}
+      {isLargeScreen && (
+        <div
+          className={cn(
+            "fixed z-40 top-17 left-4 w-96 flex flex-col gap-2",
+            "max-h-[calc(100dvh-var(--spacing-navbar)-15rem)] overflow-y-auto",
+            "starting:opacity-0 starting:-translate-y-2 transition-all duration-500",
+          )}
+        >
+          <PiecePanel preview={preview} />
+          <RobotPanel preview={preview} machineName={machineName} />
+        </div>
+      )}
+
+      <HandTools hoveredEntity={hoveredEntity} pickedEntity={pickedEntity} />
+
+      {/* The bottom stack, at the centre, over the modes: the toolbar, then the timeline. */}
+      <div className="fixed z-40 inset-x-4 bottom-navbar flex flex-col items-center gap-2 pointer-events-none *:pointer-events-auto">
+        <div className="w-full flex items-center justify-between lg:justify-center gap-2 pointer-events-none! *:pointer-events-auto">
+          {!isLargeScreen && (
+            <ModeSheet
+              label="Simulation Training"
+              icon="fa-graduation-cap"
+              tabs={TABS}
+              tab={tab}
+              onTabChange={setTab}
+              inFlow
+            >
+              <PiecePanel preview={preview} />
+              <RobotPanel preview={preview} machineName={machineName} />
+            </ModeSheet>
+          )}
+          {toolbar}
+        </div>
+        <TimelinePanel preview={preview} />
+      </div>
     </>
   );
 }

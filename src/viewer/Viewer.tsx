@@ -4,7 +4,7 @@ import { LoadingOverlay } from "@3dverse/livelink-react-ui";
 import type { Transform } from "@3dverse/livelink";
 
 import { HeadsetGate } from "../components/HeadsetGate";
-import { SpeedProvider } from "../components/TrainingPanel";
+import { SpeedProvider } from "../components/training/TrainingPanel";
 import { MACHINES, PUBLIC_TOKEN } from "../config";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useLockBodyScroll } from "../hooks/useLockBodyScroll";

@@ -28,6 +28,7 @@ import type { RobotKinematics } from "../config";
 import { pointAt } from "../preview/mpf";
 import { usePlaybackTick } from "../preview/playback";
 import type { PreviewState } from "../preview/usePreview";
+import { useIsWelding } from "../live/weldLog";
 
 /**
  * The 3D view: the canvas, its viewport on the main camera, and everything drawn in it or over the
@@ -93,10 +94,9 @@ export function ViewerCanvas({
   const isPartMode = mode === "part";
   const isAssistMode = mode === "assistance";
   const isTrainingMode = mode === "training";
-  const isPreviewMode = mode === "preview";
-  // The part in construction: shown in the cell in Monitor, Part and Assistance. Preview shows the
-  // part its program lays instead.
-  const isPartShown = !isTrainingMode && !isPreviewMode;
+  // The part in construction: shown in the cell in Monitor, Part and Assistance. Simulation
+  // Training shows the piece it plays instead.
+  const isPartShown = !isTrainingMode;
 
   return (
     <Canvas className="w-full h-dvh">
@@ -125,7 +125,11 @@ export function ViewerCanvas({
 
           {buildPlate && isPartShown && (
             <PartInCell
-              plateEuid={buildPlate}
+              // On the programs' frame where the robot's kinematics give it: where the inverse
+              // kinematics aim the torch when the arm follows the build (`useBuildFollower`). Else
+              // on the plate's top face.
+              plateEuid={kinematics?.workpiece.euid ?? buildPlate}
+              origin={kinematics?.workpiece.origin}
               xray={isPartMode}
               // Monitor shows where the build left its window, at a glance.
               metric={isPartMode ? partView.metric : "deviation"}
@@ -146,7 +150,7 @@ export function ViewerCanvas({
               onOpen={isMonitorMode ? onOpenPart : undefined}
             />
           )}
-          {isPreviewMode && (
+          {isTrainingMode && (
             <PreviewPart
               preview={preview}
               // On the program's frame where the robot's kinematics give it, else on the plate.
@@ -158,9 +162,10 @@ export function ViewerCanvas({
           )}
         </SharedOverlayProvider>
 
-        {/* The welding arc at the torch tip, while the machine runs or "Start Weld" is on. */}
-        {isPreviewMode ? (
-          <PreviewWeldArc preview={preview} showEffect={view.arcSparkles} />
+        {/* The welding arc: at the torch tip while the machine runs; in Simulation Training, where
+            the piece played is laid, or at the torch while "Start Weld" is on. */}
+        {isTrainingMode ? (
+          <TrainingWeldArc preview={preview} showEffect={view.arcSparkles} />
         ) : (
           <WeldArc showEffect={view.arcSparkles} />
         )}
@@ -193,7 +198,7 @@ export function ViewerCanvas({
 }
 
 /**
- * Preview: the part the program lays, as far as the playback has gone — every bead before the one
+ * Simulation Training: the part the piece's program lays, as far as the playback has gone — every bead before the one
  * under way, and that one up to the torch. Re-rendered with the playback, not every frame.
  */
 function PreviewPart({
@@ -238,7 +243,7 @@ function PreviewPart({
 const ignoreHover = () => {};
 
 /**
- * Preview: the arc where the program lays metal, on the part itself, while it plays and its arc
+ * Simulation Training: the arc where the piece's program lays metal, on the part itself, while it plays and its arc
  * is on — not at the torch, nor while the (simulated) machine welds.
  */
 function PreviewWeldArc({
@@ -256,6 +261,26 @@ function PreviewWeldArc({
     [welding, arcPosition],
   );
   return <WeldArc showEffect={showEffect} source={source} />;
+}
+
+/**
+ * Simulation Training's arc: the weld by hand's at the torch (Start Weld, `EntityCreator`) while
+ * it is on, else the piece's, where it is laid. The machine's does not reach this mode (`AutoWeld`
+ * is not mounted in it).
+ */
+function TrainingWeldArc({
+  preview,
+  showEffect,
+}: {
+  preview: PreviewState;
+  showEffect: boolean;
+}) {
+  const isWeldingByHand = useIsWelding();
+  return isWeldingByHand ? (
+    <WeldArc showEffect={showEffect} />
+  ) : (
+    <PreviewWeldArc preview={preview} showEffect={showEffect} />
+  );
 }
 
 /** Training: a second 3D viewpoint, not one of the cell's cameras. */

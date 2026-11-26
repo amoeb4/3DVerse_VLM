@@ -92,3 +92,11 @@ Affiche la liste des commandes disponibles.
 pour la société **VLM-Robotics**
 
 https://www.linkedin.com/company/vlm-robotics/posts/?feedView=all
+
+
+---
+
+## Roadmap
+
+- Integrate Haze skybox for better immersion. We may need to create one skyboz by theme (dark/light).
+- Change camera settings on Simulation Training mode, to emphase that we are not looking at the real-time digital twin anymore.

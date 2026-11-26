@@ -6,14 +6,18 @@
  * The use-cases behind them follow the client's incident loop, Diagnostic ➔ Résolution ➔ Reprise:
  * - Monitor: remote monitoring of the process (process drift, quality indicators, remote actions).
  * - Part: the part's own digital twin, beads coloured by process data. Opened from Monitor.
- * - Preview: a part program (`.mpf`) played back on the cell — the part as it lays it, and the
- *   robot moving along it by inverse kinematics. Before running it, or to see how it was run.
  * - Assistance: an operator at the cell helped by a remote expert (tool wear, torch collision).
  *   Opened from the actions (`RemoteActions`) and the incident alert.
- * - Training: every tool the viewer has had so far, mocks included, for development, demos and
- *   training. It was `sandbox`: `?mode=sandbox` still opens it (`LEGACY_MODES`).
+ * - Simulation Training (`training`): nothing in it is the machine. A piece played on the cell —
+ *   its programs (`.mpf`), the part as they lay it, the robot moving along it by inverse
+ *   kinematics — and every tool the viewer has had, by hand, mocks included. It was `sandbox`,
+ *   then Training and Preview apart: `?mode=sandbox` and `?mode=preview` still open it
+ *   (`LEGACY_MODES`).
  *
- * The navbar (`ModeSwitcher`) shows Monitor, Assistance (as Diagnostic), Preview and Training;
+ * Monitor, Part and the Diagnostic show the machine (`live`, or `sim` while there is no machine to
+ * show, and they say so); Simulation Training only ever simulates.
+ *
+ * The navbar (`ModeSwitcher`) shows Monitor, Assistance (as Diagnostic) and Simulation Training;
  * Part is a view of Monitor.
  */
 
@@ -21,7 +25,6 @@ export const VIEW_MODES = [
   "monitor",
   "part",
   "assistance",
-  "preview",
   "training",
 ] as const;
 
@@ -51,13 +54,6 @@ export const MODES: Record<ViewMode, ModeInfo> = {
       "The part's digital twin: where on the part did the process drift?",
     ready: true,
   },
-  preview: {
-    label: "Preview",
-    icon: "fa-route",
-    description:
-      "Play a part program back: the part as it is laid, the robot moving along it",
-    ready: true,
-  },
   assistance: {
     label: "Diagnostic",
     icon: "fa-stethoscope",
@@ -66,10 +62,10 @@ export const MODES: Record<ViewMode, ModeInfo> = {
     ready: true,
   },
   training: {
-    label: "Training",
+    label: "Simulation Training",
     icon: "fa-graduation-cap",
     description:
-      "Every tool, on simulated data, mocks included: for training and demos",
+      "A simulation, not the machine: play a piece on the cell, the robot following it, and every tool by hand",
     ready: true,
   },
 };
@@ -78,7 +74,10 @@ export const MODES: Record<ViewMode, ModeInfo> = {
 export const DEFAULT_MODE: ViewMode = "monitor";
 
 /** Former `?mode=` keys, so links made before a mode was renamed still open it. */
-const LEGACY_MODES: Record<string, ViewMode> = { sandbox: "training" };
+const LEGACY_MODES: Record<string, ViewMode> = {
+  sandbox: "training",
+  preview: "training",
+};
 
 const isViewMode = (value: string): value is ViewMode =>
   (VIEW_MODES as readonly string[]).includes(value);

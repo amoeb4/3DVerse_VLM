@@ -34,10 +34,10 @@ export function XRHud() {
   useIdleControlsVisibility(!xrMode || isMediumScreen);
 
   // The session's controls stand over what the mode has at the bottom centre: the camera's toolbar
-  // (`TertiaryToolbar`), or in Part and Preview their bottom stack, the toolbar over the timeline,
+  // (`TertiaryToolbar`), or in Part and Simulation Training their bottom stack, the toolbar over the timeline,
   // taller on a phone. Where they stood when the confirming line was under them.
   const { mode } = useViewMode();
-  const isPartMode = mode === "part" || mode === "preview";
+  const isPartMode = mode === "part" || mode === "training";
 
   return (
     <>

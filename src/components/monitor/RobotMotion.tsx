@@ -1,12 +1,6 @@
 import { Button, cn, Icon } from "@3dverse/ui-lib";
 
-import {
-  ButtonGroup,
-  Panel,
-  PanelTitle,
-  SectionHeader,
-  SourceBadge,
-} from "../common";
+import { ButtonGroup, SourceBadge } from "../common";
 import { LIVE_FEED_URL } from "../../config";
 import { useActorName } from "../../hooks/useActorName";
 import type { DataSource } from "../../live/dataSource";
@@ -24,6 +18,18 @@ import {
   type RobotSource,
   type RobotSourceSnapshot,
 } from "../../live/robotSource";
+
+/**
+ * What moves the robot, and Play / Stop (`robotSource.ts`), in the Cell panel's "Link to the robot"
+ * section (`SupervisionPanel`):
+ * - the web simulation: the arm follows the simulated build by inverse kinematics. Stop holds the
+ *   build and the arm where they are; Play resumes them;
+ * - `make python`: its simulated motion, stopped and played from here;
+ * - the machine (directly, or relayed from OPC UA): watched only. It runs from its controller.
+ *
+ * `RobotPlayStop` stands in the section's summary, in reach folded or not; `RobotMotionControls`,
+ * the source and what it is doing, inside.
+ */
 
 const SOURCES: {
   id: RobotSource;
@@ -46,30 +52,15 @@ const SOURCES: {
   },
 ];
 
-/**
- * What moves the robot, and Play / Stop (`robotSource.ts`):
- * - the web simulation: the arm follows the simulated build by inverse kinematics. Stop holds the
- *   build and the arm where they are; Play resumes them;
- * - `make python`: its simulated motion, stopped and played from here;
- * - the machine (directly, or relayed from OPC UA): watched only. It runs from its controller.
- */
-export function RobotMotionPanel({ className }: { className?: string }) {
-  const robot = useRobotSource();
+/** What Play / Stop does for the source, if anything: nothing for the machine. */
+function usePlayControl(): { playing: boolean; toggle: () => void } | null {
+  const { source, feed } = useRobotSource();
   const process = useProcessFeed(500);
   const actor = useActorName();
-  const { source, feed } = robot;
 
-  const pick = (next: RobotSource) => {
-    pickRobotSource(next);
-    // The feed given up on: tried again, now that it is asked for.
-    if (next === "feed" && !feed.connected) reconnectLiveLink();
-  };
-
-  // --- Play / Stop: what it does, if anything, for this source --------------------------------
-  let control: { playing: boolean; toggle: () => void } | null = null;
   if (source === "web" && process.source === "sim") {
     const playing = process.cn.state !== "hold";
-    control = {
+    return {
       playing,
       toggle: () => {
         logEvent(
@@ -81,9 +72,10 @@ export function RobotMotionPanel({ className }: { className?: string }) {
         else resumeSimulation();
       },
     };
-  } else if (source === "feed" && feed.controls.length > 0) {
+  }
+  if (source === "feed" && feed.controls.length > 0) {
     const playing = feed.playing !== false;
-    control = {
+    return {
       playing,
       toggle: () => {
         if (sendFeedCommand(playing ? "stop" : "play")) {
@@ -96,63 +88,75 @@ export function RobotMotionPanel({ className }: { className?: string }) {
       },
     };
   }
+  return null;
+}
+
+/** Play / Stop, small: nothing when the source takes no command (the machine). */
+export function RobotPlayStop() {
+  const control = usePlayControl();
+  if (!control) return null;
+  return (
+    <Button
+      variant="outline"
+      size="2xs"
+      className={cn(
+        "shrink-0 gap-1",
+        control.playing ? "text-negative" : "text-positive",
+      )}
+      title={control.playing ? "Stop the robot where it is" : "Play"}
+      onClick={control.toggle}
+    >
+      <Icon
+        className={cn(
+          "fas text-[8px]",
+          control.playing ? "fa-stop" : "fa-play",
+        )}
+      />
+      {control.playing ? "Stop" : "Play"}
+    </Button>
+  );
+}
+
+/** The source (web simulation, or the feed), and one line on what it is doing, or why not. */
+export function RobotMotionControls() {
+  const robot = useRobotSource();
+  const process = useProcessFeed(500);
+  const { source, feed } = robot;
+
+  const pick = (next: RobotSource) => {
+    pickRobotSource(next);
+    // The feed given up on: tried again, now that it is asked for.
+    if (next === "feed" && !feed.connected) reconnectLiveLink();
+  };
 
   return (
-    <Panel
-      variant="glass"
-      className={cn("flex flex-col gap-2 px-3 py-2", className)}
-    >
-      <SectionHeader aside={<Badge robot={robot} />} className="p-0 mb-1">
-        <PanelTitle>Robot motion</PanelTitle>
-      </SectionHeader>
-
-      <div className="flex gap-2">
-        <ButtonGroup isAttached className="grow min-w-0">
-          {SOURCES.map(({ id, label, icon, title }) => (
-            <Button
-              key={id}
-              variant="outline"
-              size="xs"
-              className={cn(
-                "grow min-w-0 gap-1.5 text-2xs",
-                source === id && "text-accent-300 bg-accent/15",
-              )}
-              aria-pressed={source === id}
-              title={title}
-              onClick={() => pick(id)}
-            >
-              <Icon className={cn("fas text-3xs", icon)} />
-              {label}
-            </Button>
-          ))}
-        </ButtonGroup>
-
-        {control && (
+    <div className="flex flex-col gap-1.5">
+      <ButtonGroup isAttached className="w-full">
+        {SOURCES.map(({ id, label, icon, title }) => (
           <Button
+            key={id}
             variant="outline"
             size="xs"
             className={cn(
-              "shrink-0 gap-1.5 text-2xs w-20",
-              control.playing ? "text-negative" : "text-positive",
+              "grow min-w-0 gap-1.5 text-2xs",
+              source === id && "text-accent-300 bg-accent/15",
             )}
-            title={control.playing ? "Stop the robot where it is" : "Play"}
-            onClick={control.toggle}
+            aria-pressed={source === id}
+            title={title}
+            onClick={() => pick(id)}
           >
-            <Icon
-              className={cn(
-                "fas text-3xs",
-                control.playing ? "fa-stop" : "fa-play",
-              )}
-            />
-            {control.playing ? "Stop" : "Play"}
+            <Icon className={cn("fas text-3xs", icon)} />
+            {label}
           </Button>
-        )}
-      </div>
-
-      <p className="text-4xs text-tertiary leading-tight">
-        <Status robot={robot} layers={process.job.layers} />
+        ))}
+      </ButtonGroup>
+      <p className="flex items-start gap-1.5 text-4xs text-tertiary leading-tight">
+        <Badge robot={robot} />
+        <span>
+          <Status robot={robot} layers={process.job.layers} />
+        </span>
       </p>
-    </Panel>
+    </div>
   );
 }
 

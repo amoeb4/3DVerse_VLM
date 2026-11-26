@@ -25,6 +25,7 @@ import {
 } from "../../live/eventLog";
 import { formatClock, formatDuration } from "../../live/format";
 import { CollapsibleSection } from "./CollapsibleSection";
+import { RobotMotionControls, RobotPlayStop } from "../monitor/RobotMotion";
 
 /** How often the joints are sampled, for their speeds and to tell moving from stopped. */
 const SAMPLE_MS = 200;
@@ -187,17 +188,27 @@ export function SupervisionPanel({
 
 //------------------------------------------------------------------------------
 /**
- * The live link's health, folded by default: its badge (live, no data, offline, with the reconnect
- * button) stays in the summary, the details open on demand. The badge sits beside the toggle rather
- * than in it, so its own button stays a button of its own.
+ * The link to the robot, folded by default. In its summary, in reach folded or not: Play / Stop, for
+ * a source that takes them (`RobotPlayStop`), and the live link's badge (live, no data, offline,
+ * with the reconnect button), beside the toggle rather than in it, so their buttons stay buttons of
+ * their own. Open: what moves the robot (the web simulation or the feed, `RobotMotionControls`),
+ * then the link's health.
  */
 function LinkSection() {
   return (
     <CollapsibleSection
       title="Link to the robot"
-      aside={<LiveBadge showDetail={false} size="sm" />}
+      aside={
+        <div className="flex items-center gap-1.5">
+          <RobotPlayStop />
+          <LiveBadge showDetail={false} size="sm" />
+        </div>
+      }
     >
-      <LinkDetails />
+      <div className="flex flex-col gap-2.5">
+        <RobotMotionControls />
+        <LinkDetails />
+      </div>
     </CollapsibleSection>
   );
 }

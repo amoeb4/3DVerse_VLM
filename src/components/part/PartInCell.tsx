@@ -9,7 +9,11 @@ import {
 } from "@3dverse/livelink-react";
 import type { Entity } from "@3dverse/livelink";
 
-import { useBuildRecord, type BuildRecord } from "../../live/processFeed";
+import {
+  SAMPLE_MS,
+  useBuildRecord,
+  type BuildRecord,
+} from "../../live/processFeed";
 import { useSharedOverlay } from "../holo/sharedOverlay";
 import type { PartMetric, Theme } from "./partColors";
 import type { PartGeometry, Point3 } from "./partGeometry";
@@ -89,9 +93,11 @@ function placementOn(plate: Entity, up: { current: UpAxis | null }) {
 /**
  * Where the part stands when given its frame on the plate (`origin`): there, in the plate's own
  * units, its axes the plate's — the part's x along the plate's x, its y (up) along the plate's z.
- * A program's `G54`, carried by the positioner however it tilts.
+ * A program's `G54`, carried by the positioner however it tilts: the frame the robot's inverse
+ * kinematics aim the torch at (`RobotPreview`), so the torch and the part meet. `baseZ` (mm): where
+ * the part's y = 0 is on the frame's Z (`PartGeometry.baseZ`).
  */
-function placementAt(plate: Entity, origin: Point3) {
+function placementAt(plate: Entity, origin: Point3, baseZ = 0) {
   if (!plate.ls_to_ws) return null;
   const world = new THREE.Matrix4().fromArray(plate.ls_to_ws);
   const metresPerUnit = new THREE.Vector3()
@@ -105,7 +111,9 @@ function placementAt(plate: Entity, origin: Point3) {
       new THREE.Vector3(0, -1, 0),
     )
     .scale(new THREE.Vector3(perMm, perMm, perMm))
-    .setPosition(origin[0], origin[1], origin[2]);
+    .setPosition(origin[0], origin[1], origin[2])
+    // In the part's own space (mm, y up), before the scale: y along the frame's Z.
+    .multiply(new THREE.Matrix4().makeTranslation(0, baseZ, 0));
   return world.multiply(local);
 }
 
@@ -177,20 +185,25 @@ export function PartInCell({
   const { isConnecting, isDisconnected } = useContext(LivelinkContext);
   const { viewport } = useContext(ViewportContext);
   const { entity: plate } = useEntity({ euid: plateEuid });
-  const liveBuild = useBuildRecord(500);
+  // As often as the build steps (`SAMPLE_MS`): the bead under way keeps up with the torch, which
+  // follows the build continuously (`useBuildFollower`).
+  const liveBuild = useBuildRecord(SAMPLE_MS);
   const build = givenBuild ?? liveBuild;
+  const part = useMemo(() => geometry ?? waamPart(), [geometry]);
   // The live part's model is made afresh as a new build starts (its layer count), as before.
   const liveLayers = geometry ? 0 : liveBuild.layers;
   const model = useMemo(
-    () => new PartModel(geometry ?? waamPart()),
+    () => new PartModel(part),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [geometry, liveLayers],
+    [part, liveLayers],
   );
   // Read by the draw listener: the frame may change without the part changing.
   const originRef = useRef(origin);
+  const baseZRef = useRef(part.baseZ ?? 0);
   useEffect(() => {
     originRef.current = origin;
-  }, [origin]);
+    baseZRef.current = part.baseZ ?? 0;
+  }, [origin, part]);
   const placed = useRef(false);
   const onHoverRef = useRef(onHover);
   useEffect(() => {
@@ -225,7 +238,7 @@ export function PartInCell({
     overlay.scene.add(model.root);
     const stop = overlay.addDrawListener(() => {
       const matrix = originRef.current
-        ? placementAt(plate, originRef.current)
+        ? placementAt(plate, originRef.current, baseZRef.current)
         : placementOn(plate, up);
       model.root.visible = matrix !== null;
       if (matrix) {

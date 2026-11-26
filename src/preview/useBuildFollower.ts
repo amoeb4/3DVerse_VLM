@@ -11,7 +11,7 @@ import { setWebSimStatus, type WebSimStatus } from "../live/robotSource";
 import { PartEntitiesContext } from "../partEntitiesContext";
 import { holdArm } from "./armHold";
 import { beadPointAt, pointAt, type MpfProgram } from "./mpf";
-import { BUNDLED_PROGRAMS, loadProgram, programLabel } from "./programs";
+import { LIVE_PIECE, loadProgram, programLabel } from "./programs";
 import {
   AXIS_COUNT,
   RobotPreview,
@@ -31,14 +31,16 @@ const YIELD_MS = [1500, 3000] as const;
  * The web simulation of the robot: the arm and the positioner follow the simulated build
  * (`processFeed`) by inverse kinematics, the torch on the bead being laid.
  *
- * The part is the tube: layer n of the build is bead n of the bundled programs, PB_1, PB_2 then
- * PH_3 (`waamPart.json` was made from them). Their moves are solved into the axes' values as
+ * The part is the tube: layer n of the build is bead n of its programs, PB_1, PB_2 then PH_3
+ * (`LIVE_PIECE`; `waamPart.json` was made from them). Their moves are solved into the axes' values as
  * Preview solves them (`RobotPreview`), the program under way first, the others meanwhile:
  * - laying a layer, the torch is where the bead's drawn end is, by length;
  * - in the dwell after it, the arm makes the program's own moves to the next bead (retreat, travel,
  *   approach), on the dwell's clock; between two programs, it goes from one to the other axis by
  *   axis;
  * - on hold, it stays where the stop caught it.
+ *
+ * Not in Simulation Training, which plays pieces on the arm itself (`usePreview`).
  *
  * While `enabled`, the arm is this viewer's (`holdArm`): the robot feed is not applied. Let go, it
  * goes back where it stood. Its state is in `robotSource` (`WebSimStatus`), for the panel.
@@ -117,7 +119,9 @@ export function useBuildFollower({
     }, 1000 / APPLY_HZ);
 
     (async () => {
-      const programs = await Promise.all(BUNDLED_PROGRAMS.map(loadProgram));
+      if (!LIVE_PIECE)
+        throw new Error("The tube's programs are not in mpf_files/tube.");
+      const programs = await Promise.all(LIVE_PIECE.programs.map(loadProgram));
       if (abort.signal.aborted) return;
       parts.setPrograms(programs);
       for (const i of parts.solvingOrder(getBuildPosition().layer)) {

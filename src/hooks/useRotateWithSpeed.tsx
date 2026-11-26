@@ -1,5 +1,5 @@
 // useRotateWithSpeed.ts
-import { useSpeed } from "../components/TrainingPanel";
+import { useSpeed } from "../components/training/TrainingPanel";
 import { rotateHierarchyProgressive } from "../partEntitiesContext";
 import type { EntityWithParentId } from "../partEntitiesContext";
 

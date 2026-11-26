@@ -19,6 +19,11 @@ export type PartGeometry = {
   /** Where to look from at first: the part's centre and its size. */
   center: Point3;
   size: number;
+  /**
+   * Where its y = 0 stands in its program's frame (`G54`), mm along Z, when placed on that frame
+   * (`PartInCell`'s `origin`): 0, or left out, when its points are the program's own.
+   */
+  baseZ?: number;
 };
 
 type ProfilePoint = { r: number; y: number };
