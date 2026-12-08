@@ -117,6 +117,7 @@ export function parseMpf(text: string, name: string): MpfProgram {
           y - position[j + 1],
           z - position[j + 2],
         );
+
         const dot =
           direction[i * 3] * direction[j] +
           direction[i * 3 + 1] * direction[j + 1] +

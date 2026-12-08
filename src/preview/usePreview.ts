@@ -285,6 +285,7 @@ export function usePreview({
       created.restore();
       release();
     };
+
   }, [active, current, kinematics, entitiesMap, workpiece, playback]);
 
   /** The robot's axes at the playback's time; `null` until solved. */

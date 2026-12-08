@@ -52,6 +52,7 @@ const measure = (entity: Entity): MeasuredEntity => ({
   scale: entity.local_transform?.scale ?? [1, 1, 1],
 });
 
+
 /**
  * A robot of the cell playing a part program back: its arm and positioner measured on the scene
  * (`kinematics.ts`), the program's moves solved into the axes' values (the inverse kinematics),
@@ -59,6 +60,8 @@ const measure = (entity: Entity): MeasuredEntity => ({
  *
  * Built on the entities as they stand; `restore` puts them back so.
  */
+
+
 export class RobotPreview {
   readonly #axes: Entity[];
   readonly #kinematics: RobotKinematics;
@@ -171,7 +174,8 @@ export class RobotPreview {
    * point, then each point from the one before, so the arm moves as little as it can and never
    * jumps between two configurations. In chunks, yielding between them; `onProgress` (0–1)
    * after each. Rejects with an `AbortError` once `signal` aborts.
-   */
+  */
+
   async solveProgram(
     program: MpfProgram,
     onProgress: (fraction: number) => void,
@@ -181,7 +185,12 @@ export class RobotPreview {
     const poses = new Float32Array(count * AXIS_COUNT);
     const positionError = new Float32Array(count);
     const angleError = new Float32Array(count);
-    const options = { toolAxis: this.#toolAxis, iterations: 40 };
+    const options = {
+      toolAxis: this.#toolAxis,
+      iterations: 40,
+      limits: [undefined, [-5, 130], undefined, undefined, undefined, undefined] as
+        readonly (readonly [number, number] | undefined)[],
+    };
     const g54 = new THREE.Matrix4();
     const rotation = new THREE.Matrix3();
 
@@ -339,6 +348,7 @@ type Quat4 = [number, number, number, number];
  * `updateComponent` copies the values into the arrays the entity holds, and keeps its world
  * matrices in step.
  */
+
 function writeOrientation(
   entity: Entity,
   euler: Euler3,

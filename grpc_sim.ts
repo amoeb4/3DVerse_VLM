@@ -39,7 +39,6 @@ if (!client) console.error("❌ Impossible de créer le client gRPC");
 
 // Connexion WebSocket
 const ws = new WebSocket(WS_URL);
-
 // Dernière localisation envoyée pour chaque part (pour n'envoyer que les changements)
 const lastSent = new Map<string, string>();
 
